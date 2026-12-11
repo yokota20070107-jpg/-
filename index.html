@@ -36,6 +36,14 @@ textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:
 .btn{padding:9px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);font-size:14px;cursor:pointer}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .btn.del{color:var(--ng)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
+.cw{text-align:center;font-size:12px;color:var(--mut)}
+.cd{min-height:52px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);padding:4px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px}
+.cd.sel{outline:2px solid var(--acc)}.cd.td{border-color:var(--acc)}
+.cp{display:flex;gap:2px;flex-wrap:wrap;justify-content:center}
+.cp i{font-style:normal;font-size:10px;color:#fff;border-radius:4px;padding:0 3px}
+.c-n{background:#3b6fe0}.c-j{background:#1f9d63}.c-t{background:#8a5cd6}.c-e{background:#e08a1e}.c-c{background:#8b8f98;text-decoration:line-through}.c-m{background:var(--ng)}
+.cd.off{background:var(--line);opacity:.7}.cd.opt{border-style:dashed;border-color:var(--late)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:92%;background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:14px;z-index:50;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .st button:disabled,.btn:disabled,select:disabled,input:disabled{opacity:.55;cursor:not-allowed}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -85,9 +93,9 @@ th{color:var(--mut);font-weight:500;font-size:13px}
 </main>
 <script>
 var LK='circle-attendance-v1',LK2='circle-attendance-v2';
-var COLS=['members','dates','grades','reasons','rec'];
+var COLS=['members','dates','grades','reasons','rec','spans'];
 var D={members:{},dates:{},grades:{},reasons:{},rec:{}};
-var db=null,conn='loading',tab='in',cur=null,gran='month',R={from:'',to:''},note='',old=null,sh=(function(){try{return localStorage.getItem('att-sh')||'main';}catch(e){return 'main';}})(),TB={},addTab=false,unsubs=[],gotc={},lastSb='';
+var db=null,conn='loading',tab='in',cur=null,gran='month',R={from:'',to:''},note='',old=null,sh='main',TB={},addTab=false,unsubs=[],gotc={},lastSb='';
 
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]});}
 function p2(n){return ('0'+n).slice(-2);}
@@ -98,12 +106,14 @@ function pct(n,t){return t?Math.round(n/t*1000)/10:0;}
 function show(n,t){return t?pct(n,t).toFixed(1)+'%':'–';}
 function uid(){return 'm'+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36);}
 function byT(c){return Object.keys(D[c]).sort(function(a,b){return (D[c][a].t||0)-(D[c][b].t||0)||(D[c][a].name>D[c][b].name?1:-1);});}
-function ml(){var gi={};byT('grades').forEach(function(g,i){gi[g]=i;});
-  return Object.keys(D.members).sort(function(a,b){var A=D.members[a],B=D.members[b],ga=gi[A.grade]!==undefined?gi[A.grade]:999,gb=gi[B.grade]!==undefined?gi[B.grade]:999;return ga-gb||(A.kana||A.name).localeCompare(B.kana||B.name,'ja');});}
+function ml(){var gi={};byT('grades').forEach(function(g,k){gi[g]=k;});
+  function ix(a,k){for(var q=0;q<a.length;q++)if(a[q][0]===k)return q;return 99;}
+  return Object.keys(D.members).sort(function(a,b){var A=D.members[a],B=D.members[b],ga=gi[A.grade]!==undefined?gi[A.grade]:999,gb=gi[B.grade]!==undefined?gi[B.grade]:999;
+    return ix(SITES,msite(A))-ix(SITES,msite(B))||ix(PARTS,mpart(A))-ix(PARTS,mpart(B))||ga-gb||(A.kana||A.name).localeCompare(B.kana||B.name,'ja');});}
 function mst(o){return o.st||(o.xf?'leave':'active');}
 function inLeave(d,m){var o=D.members[m];return !!(o&&mst(o)==='leave'&&(!o.xf||d>=o.xf)&&(!o.xt||d<=o.xt));}
 function eff(d,m){var x=D.rec[d+'_'+m];if(x&&x.s)return x;return inLeave(d,m)?{s:'x'}:x;}
-function streak(m,asOf){var n=0,ds=Object.keys(D.dates).sort();for(var i=ds.length-1;i>=0;i--){var d=ds[i];if(d>asOf)continue;var x=eff(d,m);if(!x||!x.s||x.s==='x')continue;if(x.s==='a')n++;else break;}return n;}
+function streak(m,asOf){var n=0,ds=Object.keys(D.dates).sort();for(var i=ds.length-1;i>=0;i--){var d=ds[i];if(d>asOf)continue;var x=eff(d,m);if(!x||!x.s||x.s==='x'||isOpt(d,m))continue;if(x.s==='a')n++;else break;}return n;}
 function lamp(n){var c=n>=5?'k':n>=3?'r':n>=2?'y':'g';return '<span class="lamp '+c+'" title="連続欠席 '+n+'回"></span>';}
 function dl(){return Object.keys(D.dates).filter(function(d){return (!R.from||d>=R.from)&&(!R.to||d<=R.to);}).sort();}
 
@@ -139,10 +149,11 @@ function tabCard(){return '<div class="card"><h2>このタブ</h2><div class="ro
 
 /* ---- stats ---- */
 function stats(ids,dates){
-  var r={p:0,a:0,l:0,e:0,t:0,x:0};
+  var r={p:0,a:0,l:0,e:0,t:0,x:0,ot:0,op:0};
   ids.forEach(function(m){dates.forEach(function(d){
     var x=eff(d,m);if(!x||!x.s)return;
     if(x.s==='x'){r.x++;return;}
+    if(isOpt(d,m)){r.ot++;if(x.s==='p')r.op++;return;}
     r.t++;if(x.s==='p'){r.p++;if(x.l)r.l++;if(x.e)r.e++;}else r.a++;
   });});
   return r;
@@ -152,7 +163,7 @@ function statCard(lb,n,t,col){
 }
 var HD='<th>出席率</th><th>欠席率</th><th>遅刻率</th><th>早退率</th><th>記録数</th>';
 function rt(label,s,extra){
-  return '<tr><td>'+label+'</td>'+(extra||'')+'<td style="color:var(--ok)">'+show(s.p,s.t)+'</td><td style="color:var(--ng)">'+show(s.a,s.t)+'</td><td style="color:var(--late)">'+show(s.l,s.t)+' <small>('+s.l+')</small></td><td style="color:var(--early)">'+show(s.e,s.t)+' <small>('+s.e+')</small></td><td>'+s.t+(s.x?' <small>(休団'+s.x+')</small>':'')+'</td></tr>';
+  return '<tr><td>'+label+'</td>'+(extra||'')+'<td style="color:var(--ok)">'+show(s.p,s.t)+'</td><td style="color:var(--ng)">'+show(s.a,s.t)+'</td><td style="color:var(--late)">'+show(s.l,s.t)+' <small>('+s.l+')</small></td><td style="color:var(--early)">'+show(s.e,s.t)+' <small>('+s.e+')</small></td><td>'+s.t+(s.x?' <small>(休団'+s.x+')</small>':'')+(s.ot?' <small>(任意 '+s.op+'/'+s.ot+')</small>':'')+'</td></tr>';
 }
 function tbl(head,rows){return '<div class="scroll"><table><tr>'+head+'</tr>'+rows+'</table></div>';}
 function wk(d){var dt=pd(d);dt.setDate(dt.getDate()-(dt.getDay()+6)%7);return dt.getFullYear()+'-'+p2(dt.getMonth()+1)+'-'+p2(dt.getDate());}
@@ -193,17 +204,12 @@ function chart2(labels,series){
 }
 /* ---- views ---- */
 function viewIn(){
-  var ms=ml(),ds=Object.keys(D.dates).sort(),rs=byT('reasons'),lg=null,h=nameBanner();
-  h+='<div class="card"><h2>日にち</h2><div class="row"><input type="date" id="dt" value="'+today()+'"><button class="btn pri" data-act="addd">日にちを追加</button></div>';
-  if(ds.length){
-    h+='<div class="row" style="margin-top:10px"><select id="sel" data-ch="sel">'+ds.slice().reverse().map(function(d){return '<option value="'+d+'"'+(d===cur?' selected':'')+'>'+d+' '+fmt(d)+(locked(d)?' 🔒':'')+'</option>';}).join('')+'</select><button class="btn" data-act="lockd">'+(locked(cur)?'ロック解除':'確定する')+'</button><button class="btn del" data-act="deld"'+(locked(cur)?' disabled':'')+'>この日を削除</button></div>';
-  }
-  h+='</div>';
+  var ms=ml().filter(inScope),ds=Object.keys(D.dates).sort(),rs=byT('reasons'),lg=null,h=nameBanner()+calCard()+dayCard();
   if(cur&&ms.length){
     h+='<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">'+fmt(cur)+' の出欠'+(locked(cur)?' 🔒確定済み':'')+'</h2><button class="btn" data-act="allp"'+(locked(cur)?' disabled':'')+'>全員出席にする</button></div>';
     ms.forEach(function(id){
       var m=D.members[id],x=eff(cur,id)||{},g=D.grades[m.grade],dis=locked(cur)?' disabled':'';
-      if(m.grade!==lg){lg=m.grade;h+='<div class="note" style="font-weight:600;margin:10px 0 0">'+(g?esc(g.name):'学年なし')+'</div>';}
+      var gk=msite(m)+'-'+mpart(m);if(gk!==lg){lg=gk;h+='<div class="note" style="font-weight:600;margin:10px 0 0">'+siteName(msite(m))+(mpart(m)?' '+partName(mpart(m)):' パート未設定')+'</div>';}
       h+='<div class="mem"><span class="nm">'+lamp(streak(id,cur))+esc(m.name)+(g?' <small>'+esc(g.name)+'</small>':'')+'</span><div class="st" data-id="'+id+'">'
         +'<button class="p'+(x.s==='p'?' on':'')+'" data-b="p"'+dis+'>出席</button>'
         +'<button class="a'+(x.s==='a'?' on':'')+'" data-b="a"'+dis+'>欠席</button>'
@@ -218,16 +224,16 @@ function viewIn(){
     });
     h+='<div class="note">遅刻・早退は出席した人に付けられます(押すと自動で出席になります)。休団は出席にも欠席にも数えません。名前の左のランプは連続欠席の目安です(緑=通常、黄=2回連続、赤=3〜4回連続、黒=5回以上連続)。欠席・遅刻・早退のときは理由も選べます(理由は「設定」で追加)。</div></div>';
   }else{
-    h+='<div class="card empty">'+(ms.length?'日にちを追加すると出欠ボタンが表示されます。':'「設定」タブでメンバーを追加してください。')+'</div>';
+    h+='<div class="card empty">'+(Object.keys(D.members).length?'この日は出欠をつける練習がありません。上の「この日の練習」で追加できます。':'「設定」タブでメンバーを追加してください。')+'</div>';
   }
   return h;
 }
 
 function viewSt(){
-  var ids=Object.keys(D.members),ds=dl(),all=stats(ids,ds),h='';
+  var ids=nodeIds(NODE),ds=dl(),all=stats(ids,ds),h='';
   h+='<div class="card"><h2>集計期間</h2><div class="row"><input type="date" data-ch="f1" value="'+R.from+'"><span>〜</span><input type="date" data-ch="f2" value="'+R.to+'"><button class="btn" data-act="clr">全期間</button></div></div>';
-  if(!all.t)return h+'<div class="card empty">この期間に入力された出欠がありません。</div>';
-  h+='<div class="card"><h2>全体('+ds.length+'日 × '+ids.length+'人)</h2><div class="grid">'
+  h+=groupCard(ds);if(!all.t)return h+'<div class="card empty">この期間に、この対象の出欠は入力されていません。</div>';
+  h+='<div class="card"><h2>'+esc(nodeName(NODE))+'('+ids.length+'人)</h2><div class="grid">'
     +statCard('出席率',all.p,all.t,'var(--ok)')+statCard('欠席率',all.a,all.t,'var(--ng)')
     +statCard('遅刻率',all.l,all.t,'var(--late)')+statCard('早退率',all.e,all.t,'var(--early)')+'</div>'
     +'<div class="note">各率 = 該当回数 ÷ 入力済みの回数(出席+欠席)。遅刻・早退は出席の内数です。休団は出席・欠席のどちらにも数えません。</div></div>';
@@ -253,7 +259,7 @@ function viewSt(){
   if(gser.length)h+='<div class="card"><h2>学年別 出席率の推移</h2><div class="legend">'+gser.map(function(s){return '<span><i style="background:'+s.color+'"></i>'+esc(s.name)+'</span>';}).join('')+'</div>'+chart2(Object.keys(gs).sort().map(glabel),gser)+'<div class="note">期間の単位は上の「推移」の切り替え(日・週・月)と同じです。</div></div>';
 
   /* members */
-  h+='<div class="card"><h2>名前ごと</h2>'+tbl('<th>名前</th><th>学年</th>'+HD,ml().map(function(m){
+  h+='<div class="card"><h2>名前ごと</h2>'+tbl('<th>名前</th><th>学年</th>'+HD,ml().filter(function(m){return ids.indexOf(m)>=0;}).map(function(m){
     var g=D.grades[D.members[m].grade];
     return rt(lamp(streak(m,ds[ds.length-1]))+esc(D.members[m].name),stats([m],ds),'<td>'+(g?esc(g.name):'–')+'</td>');}).join(''))+'</div>';
 
@@ -268,7 +274,7 @@ function viewSt(){
   /* reasons */
   var rc={},any=0;
   Object.keys(D.rec).forEach(function(k){
-    var x=D.rec[k];if(!x||!D.members[x.m]||ds.indexOf(x.d)<0)return;
+    var x=D.rec[k];if(!x||!D.members[x.m]||ids.indexOf(x.m)<0||ds.indexOf(x.d)<0)return;
     if(!(x.s==='a'||x.l||x.e))return;
     var r=x.r==='other'||(x.r&&D.reasons[x.r])?x.r:'';var o=rc[r]=rc[r]||{a:0,l:0,e:0};
     if(x.s==='a')o.a++;if(x.l)o.l++;if(x.e)o.e++;any=1;
@@ -279,7 +285,7 @@ function viewSt(){
       rrows+='<tr><td>'+(r==='other'?'その他':r?esc(D.reasons[r].name):'理由未入力')+'</td><td>'+o.a+'</td><td>'+o.l+'</td><td>'+o.e+'</td></tr>';});
     h+='<div class="card"><h2>理由ごと(回数)</h2>'+tbl('<th>理由</th><th>欠席</th><th>遅刻</th><th>早退</th>',rrows)+'</div>';
     var nrows='';
-    Object.keys(D.rec).filter(function(k){var x=D.rec[k];return x&&x.n&&D.members[x.m]&&ds.indexOf(x.d)>=0;}).sort(function(a,b){return D.rec[a].d>D.rec[b].d?-1:1;}).forEach(function(k){
+    Object.keys(D.rec).filter(function(k){var x=D.rec[k];return x&&x.n&&D.members[x.m]&&ids.indexOf(x.m)>=0&&ds.indexOf(x.d)>=0;}).sort(function(a,b){return D.rec[a].d>D.rec[b].d?-1:1;}).forEach(function(k){
       var x=D.rec[k],st=[];if(x.s==='a')st.push('欠席');if(x.l)st.push('遅刻');if(x.e)st.push('早退');
       nrows+='<tr><td>'+fmt(x.d)+'</td><td>'+esc(D.members[x.m].name)+'</td><td>'+st.join('・')+'</td><td style="white-space:normal;text-align:left">'+esc(x.n)+'</td></tr>';});
     if(nrows)h+='<div class="card"><h2>その他の記述</h2>'+tbl('<th>日にち</th><th>名前</th><th>区分</th><th>内容</th>',nrows)+'</div>';
@@ -288,16 +294,16 @@ function viewSt(){
 }
 
 function viewCf(){
-  var ms=ml(),gr=byT('grades'),rs=byT('reasons'),h=db?nameCard()+adminCard()+(ADMIN?shareCard()+historyCard():'')+tabCard()+trashCard()+(ADMIN?backupCard():''):'';
+  var ms=ml(),gr=byT('grades'),rs=byT('reasons'),h=db?nameCard()+adminCard()+spansCard()+(ADMIN?shareCard()+historyCard():'')+trashCard()+(ADMIN?backupCard():''):'';
   if(old&&!ms.length&&(conn==='ok'||conn==='local')){
     h+='<div class="card warn"><h2>以前のデータがあります</h2><div class="note" style="margin:0 0 8px">このブラウザに保存されていた以前の出席データを、現在のデータに取り込めます。</div><button class="btn pri" data-act="mig">取り込む</button></div>';
   }
   var gopt='<option value="">学年なし</option>'+gr.map(function(g){return '<option value="'+g+'">'+esc(D.grades[g].name)+'</option>';}).join('');
-  h+='<div class="card"><h2>メンバー</h2><div class="row"><input type="text" id="nm" placeholder="名前を入力" maxlength="30"><input type="text" id="nk" placeholder="読み仮名(任意)" maxlength="30"><select id="ngr">'+gopt+'</select><button class="btn pri" data-act="addm">追加</button></div>';
+  h+='<div class="card"><h2>メンバー</h2><div class="row"><input type="text" id="nm" placeholder="名前を入力" maxlength="30"><input type="text" id="nk" placeholder="読み仮名(任意)" maxlength="30"><select id="nst">'+siteOpts('hm')+'</select><select id="npt">'+partOpts('')+'</select><select id="ngr">'+gopt+'</select><button class="btn pri" data-act="addm">追加</button></div>';
   if(ms.length){
     h+='<div style="margin-top:8px">'+ms.map(function(id){
       var m=D.members[id];
-      return '<div class="mem"><span class="nm">'+esc(m.name)+'</span><input type="text" data-ch="kana" data-id="'+id+'" placeholder="読み仮名" maxlength="30" value="'+esc(m.kana||'')+'" style="flex:1 1 100px"><select data-ch="mgr" data-id="'+id+'">'+gopt.replace('value="'+m.grade+'"','value="'+m.grade+'" selected')+'</select><select data-ch="mst" data-id="'+id+'"><option value="active"'+(mst(m)==='active'?' selected':'')+'>現団</option><option value="leave"'+(mst(m)==='leave'?' selected':'')+'>休団</option></select><button class="btn del" data-act="delm" data-id="'+id+'">削除</button>'+(mst(m)==='leave'?'<div class="row" style="flex-basis:100%;font-size:13px;color:var(--mut)">休団期間 <input type="date" data-ch="xf" data-id="'+id+'" value="'+(m.xf||'')+'"> 〜 <input type="date" data-ch="xt" data-id="'+id+'" value="'+(m.xt||'')+'"> 開始日が空なら最初から、終了日が空なら休団中</div>':'')+'</div>';
+      return '<div class="mem"><span class="nm">'+esc(m.name)+'</span><input type="text" data-ch="kana" data-id="'+id+'" placeholder="読み仮名" maxlength="30" value="'+esc(m.kana||'')+'" style="flex:1 1 100px"><select data-ch="msite" data-id="'+id+'">'+siteOpts(msite(m))+'</select><select data-ch="mpart" data-id="'+id+'">'+partOpts(mpart(m))+'</select><select data-ch="mgr" data-id="'+id+'">'+gopt.replace('value="'+m.grade+'"','value="'+m.grade+'" selected')+'</select><select data-ch="mst" data-id="'+id+'"><option value="active"'+(mst(m)==='active'?' selected':'')+'>現団</option><option value="leave"'+(mst(m)==='leave'?' selected':'')+'>休団</option></select><button class="btn del" data-act="delm" data-id="'+id+'">削除</button>'+(mst(m)==='leave'?'<div class="row" style="flex-basis:100%;font-size:13px;color:var(--mut)">休団期間 <input type="date" data-ch="xf" data-id="'+id+'" value="'+(m.xf||'')+'"> 〜 <input type="date" data-ch="xt" data-id="'+id+'" value="'+(m.xt||'')+'"> 開始日が空なら最初から、終了日が空なら休団中</div>':'')+'</div>';
     }).join('')+'</div>';
   }else h+='<div class="empty">まだ誰もいません</div>';
   h+='</div>';
@@ -309,12 +315,12 @@ function viewCf(){
 function render(){
   var tt=document.getElementById('toast');if(tt){tt.textContent=note;tt.style.display=note?'block':'none';}
   var ds=Object.keys(D.dates).sort();
-  if(!cur||!D.dates[cur])cur=ds.length?ds[ds.length-1]:null;
+  if(!cur)cur=today();
   var fid=document.activeElement&&document.activeElement.id,val={};
-  var ids0=['nm','nk','ngr','gnm','rnm','dt','apw','myn','myn2'];document.querySelectorAll('#app input[id^="note_"]').forEach(function(e){ids0.push(e.id);});
+  var ids0=['nm','nk','nst','npt','ngr','gnm','rnm','dt','apw','myn','myn2','spk','sps','spf','spt','spl'];document.querySelectorAll('#app input[id^="note_"]').forEach(function(e){ids0.push(e.id);});
   ids0.forEach(function(i){var e=document.getElementById(i);if(e)val[i]=e.value;});
   var sbh='';
-  if(db){sbh='<div class="stabs">'+tabList().map(function(id){return '<button data-sh="'+id+'" class="'+(id===sh?'on':'')+'">'+esc(tname(id))+'</button>';}).join('')+'<button data-act="atab" class="plus" aria-label="タブを追加">＋</button></div>';
+  if(false){sbh='<div class="stabs">'+tabList().map(function(id){return '<button data-sh="'+id+'" class="'+(id===sh?'on':'')+'">'+esc(tname(id))+'</button>';}).join('')+'<button data-act="atab" class="plus" aria-label="タブを追加">＋</button></div>';
     if(addTab)sbh+='<div class="card"><div class="row"><input type="text" id="tn" placeholder="新しいタブの名前" maxlength="20"><button class="btn pri" data-act="mktab">作成</button><button class="btn" data-act="atab">やめる</button></div><label class="note" style="display:block"><input type="checkbox" id="tcp"> 今のタブのメンバー・学年・理由をコピーする</label></div>';}
   if(sbh!==lastSb){document.getElementById('sb').innerHTML=sbh;lastSb=sbh;}
   ['in','st','cf'].forEach(function(t){document.getElementById('t-'+t).className=tab===t?'on':'';});
@@ -326,7 +332,7 @@ function render(){
 }
 
 /* ---- actions ---- */
-function recSet(d,m,x){put('rec',d+'_'+m,{d:d,m:m,s:x.s||'',l:x.l?1:0,e:x.e?1:0,r:x.r||'',n:x.r==='other'?(x.n||''):''});}
+function recSet(d,m,x){if(!D.dates[d]&&!PD[d]){PD[d]=1;put('dates',d,{d:d});}put('rec',d+'_'+m,{d:d,m:m,s:x.s||'',l:x.l?1:0,e:x.e?1:0,r:x.r||'',n:x.r==='other'?(x.n||''):''});}
 document.addEventListener('click',function(ev){
   var t=ev.target.closest('button');if(!t)return;
   if(t.dataset.tab){tab=t.dataset.tab;render();return;}
@@ -334,14 +340,14 @@ document.addEventListener('click',function(ev){
   var a=t.dataset.act,id=t.dataset.id;
   if(a==='addm'){var i=document.getElementById('nm'),v=i.value.trim();if(!v)return;
     if(Object.keys(D.members).some(function(k){return D.members[k].name===v;})){msg('同じ名前がすでにいます。');return;}
-    var nk=document.getElementById('nk');put('members',uid(),{name:v,kana:nk.value.trim(),grade:document.getElementById('ngr').value,t:Date.now()});i.value='';nk.value='';return;}
+    var nk=document.getElementById('nk');put('members',uid(),{name:v,kana:nk.value.trim(),site:document.getElementById('nst').value,part:document.getElementById('npt').value,grade:document.getElementById('ngr').value,t:Date.now()});i.value='';nk.value='';return;}
   if(a==='delm'){var m=D.members[id];if(m&&confirm('「'+m.name+'」を削除しますか?(ごみ箱に入るので、あとから復元できます)')){put('members',id,Object.assign({},m,{del:1,delAt:Date.now()}));}return;}
   if(a==='addd'){var d=document.getElementById('dt').value;if(!d)return;
     if(DEL.dates[d]){put('dates',d,{d:d});msg('ごみ箱にあった日にちを復元しました(出欠の記録も戻ります)。');}
     else if(!D.dates[d])put('dates',d,{d:d});cur=d;render();return;}
   if(a==='deld'){if(cur&&locked(cur)){msg('確定済みの日は削除できません。先に「ロック解除」を押してください。');return;}
-    if(cur&&confirm(cur+' を削除しますか?(ごみ箱に入るので、あとから復元できます)')){put('dates',cur,Object.assign({},D.dates[cur],{del:1,delAt:Date.now()}));}return;}
-  if(a==='allp'){if(locked(cur)){msg('この日は確定済みです。変更するには「ロック解除」を押してください。');return;}var cnt=0;quiet(function(){Object.keys(D.members).forEach(function(m){if(!inLeave(cur,m)){recSet(cur,m,{s:'p'});cnt++;}});});writeLog(cur+' を全員出席にした('+cnt+'人)');return;}
+    if(cur&&confirm(cur+' を削除しますか?(ごみ箱に入るので、あとから復元できます)')){put('dates',cur,Object.assign({d:cur},D.dates[cur],{del:1,delAt:Date.now()}));}return;}
+  if(a==='allp'){if(locked(cur)){msg('この日は確定済みです。変更するには「ロック解除」を押してください。');return;}var cnt=0;quiet(function(){ml().filter(inScope).forEach(function(m){if(!inLeave(cur,m)){recSet(cur,m,{s:'p'});cnt++;}});});writeLog(cur+' を全員出席にした('+cnt+'人)');return;}
   if(a==='addg'||a==='addr'){var col=a==='addg'?'grades':'reasons',el=document.getElementById(a==='addg'?'gnm':'rnm'),n=el.value.trim();if(!n)return;
     if(Object.keys(D[col]).some(function(k){return D[col][k].name===n;})){el.value='';return;}
     put(col,uid(),{name:n,t:Date.now()});el.value='';return;}
@@ -383,7 +389,7 @@ document.addEventListener('change',function(ev){
   else if(c==='gran'){gran=t.value;render();}
   else if(c==='f1'){R.from=t.value;render();}
   else if(c==='f2'){R.to=t.value;render();}
-  else if(c==='mgr'||c==='kana'||c==='xf'||c==='xt'||c==='mst'){var m=D.members[t.dataset.id];if(m){var m2=Object.assign({},m);m2[{mgr:'grade',kana:'kana',xf:'xf',xt:'xt',mst:'st'}[c]]=c==='kana'?t.value.trim():t.value;put('members',t.dataset.id,m2);}}
+  else if(c==='mgr'||c==='kana'||c==='xf'||c==='xt'||c==='mst'||c==='msite'||c==='mpart'){var m=D.members[t.dataset.id];if(m){var m2=Object.assign({},m);m2[{mgr:'grade',kana:'kana',xf:'xf',xt:'xt',mst:'st',msite:'site',mpart:'part'}[c]]=c==='kana'?t.value.trim():t.value;put('members',t.dataset.id,m2);}}
   else if(c==='rsn'){if(locked(cur))return;var o=D.rec[cur+'_'+t.dataset.id];if(o){var x=Object.assign({},o);x.r=t.value;if(t.value!=='other')x.n='';recSet(cur,t.dataset.id,x);}}
   else if(c==='note'){if(locked(cur))return;var o2=D.rec[cur+'_'+t.dataset.id];if(o2){var x3=Object.assign({},o2);x3.n=t.value.trim();recSet(cur,t.dataset.id,x3);}}
 });
@@ -441,9 +447,9 @@ function trashCard(){
 function unDel(v){var o=Object.assign({},v);delete o.del;delete o.delAt;return o;}
 document.addEventListener('click',function(ev){
   var t=ev.target.closest('button');if(!t)return;var a=t.dataset.act,id=t.dataset.id;
-  if(a==='lockd'){if(!cur||!D.dates[cur])return;
-    if(locked(cur)){if(confirm('「'+cur+'」の確定を解除しますか?解除すると、出欠を変更できるようになります。'))put('dates',cur,Object.assign({},D.dates[cur],{lk:0}));}
-    else put('dates',cur,Object.assign({},D.dates[cur],{lk:1}));}
+  if(a==='lockd'){if(!cur)return;
+    if(locked(cur)){if(confirm('「'+cur+'」の確定を解除しますか?解除すると、出欠を変更できるようになります。'))put('dates',cur,Object.assign({d:cur},D.dates[cur],{lk:0}));}
+    else put('dates',cur,Object.assign({d:cur},D.dates[cur],{lk:1}));}
   else if(a==='rsd'&&DEL.dates[id])put('dates',id,unDel(DEL.dates[id]));
   else if(a==='rsm'&&DEL.members[id])put('members',id,unDel(DEL.members[id]));
   else if(a==='rst'&&TBDEL[id]){writeLog('タブ「'+TBDEL[id].name+'」をごみ箱から復元');db.doc('tabs/'+id).set(unDel(TBDEL[id])).catch(werr);}
@@ -469,12 +475,13 @@ function logText(c,o,n){
     return x.d+' '+mnm(x.m)+': '+a+' → '+b+(rb?'(理由: '+rb+')':'');}
   if(c==='members'){if(!n)return '「'+o.name+'」を完全に削除';if(!o)return '「'+n.name+'」を追加';
     if(n.del&&!o.del)return '「'+n.name+'」を削除';if(!n.del&&o.del)return '「'+n.name+'」をごみ箱から復元';
-    var ch=[];if(o.name!==n.name)ch.push('名前 '+o.name+' → '+n.name);if((o.grade||'')!==(n.grade||''))ch.push('学年を変更');if((o.kana||'')!==(n.kana||''))ch.push('読み仮名を変更');
+    var ch=[];if(o.name!==n.name)ch.push('名前 '+o.name+' → '+n.name);if((o.grade||'')!==(n.grade||''))ch.push('学年を変更');if((o.site||'')!==(n.site||'')||(o.part||'')!==(n.part||''))ch.push('拠点・パートを変更');if((o.kana||'')!==(n.kana||''))ch.push('読み仮名を変更');
     if((o.st||'')!==(n.st||'')||(o.xf||'')!==(n.xf||'')||(o.xt||'')!==(n.xt||''))ch.push('状態・休団期間を変更');
     return ch.length?'「'+n.name+'」: '+ch.join('、'):'';}
   if(c==='dates'){var d=(n||o).d;if(!n)return d+' を完全に削除(出欠の記録を含む)';if(!o)return d+' を追加';
     if(n.del&&!o.del)return d+' を削除';if(!n.del&&o.del)return d+' をごみ箱から復元';
-    if(!!n.lk!==!!o.lk)return d+(n.lk?' を確定(ロック)':' の確定を解除');return '';}
+    if((n.hm||'')!==(o.hm||'')||(n.sz||'')!==(o.sz||''))return d+' の練習を変更';if(!!n.lk!==!!o.lk)return d+(n.lk?' を確定(ロック)':' の確定を解除');return '';}
+  if(c==='spans'){var q=n||o;return (q.kind==='off'?'休み期間':'任意参加期間')+'「'+(q.label||'')+'」'+q.from+'〜'+q.to+(n?(o?'を変更':'を追加'):'を削除');}
   if(c==='grades'||c==='reasons'){var k=c==='grades'?'学年':'理由';if(!n)return k+'「'+o.name+'」を削除';if(!o)return k+'「'+n.name+'」を追加';return '';}
   return '';
 }
@@ -514,6 +521,85 @@ var idleT=null,IDLE_MIN=15;
 function idleReset(){if(idleT){clearTimeout(idleT);idleT=null;}if(!ADMIN)return;idleT=setTimeout(function(){if(ADMIN&&db&&db.auth){db.auth.logout();msg('一定時間操作がなかったので、管理者をログアウトしました。');}},IDLE_MIN*60000);}
 ['click','keydown','touchstart'].forEach(function(e){document.addEventListener(e,function(){if(ADMIN)idleReset();},true);});
 function needAdmin(){if(ADMIN)return false;msg('完全な削除は管理者だけができます。「設定」の管理者ログインからログインしてください。');return true;}
+var SITES=[['hm','浜松'],['sz','静岡']],PARTS=[['s','ソプラノ'],['a','アルト'],['t','テノール'],['b','ベース']];
+var SCHED={hm:[1,3,4],sz:[2,4,6]},NODE='all',calM=null,PD={};
+function inSpan(d,s,kind){var o=D.spans||{};for(var k in o){var x=o[k];if(x.kind===kind&&d>=x.from&&d<=x.to&&(!x.site||x.site==='all'||x.site===s))return true;}return false;}
+function isOpt(d,m){var o=D.members[m];return !!o&&pt(d,msite(o))==='n'&&inSpan(d,msite(o),'opt');}
+function spanInfo(d){var h='';Object.keys(D.spans||{}).forEach(function(k){var x=D.spans[k];if(d>=x.from&&d<=x.to)h+='<div class="note" style="margin:6px 0 0">'+(x.kind==='off'?'休み期間':'任意参加期間')+(x.label?'「'+esc(x.label)+'」':'')+'('+(!x.site||x.site==='all'?'全体':siteName(x.site))+')</div>';});return h;}
+function spansCard(){
+  var L=Object.keys(D.spans||{}).sort(function(a,b){return D.spans[a].from>D.spans[b].from?1:-1;});
+  var h='<div class="card"><h2>休み期間・任意参加期間</h2>';
+  h+=L.length?L.map(function(k){var x=D.spans[k];return '<div class="mem"><span class="nm">'+(x.kind==='off'?'休み':'任意')+' '+esc(x.from)+' 〜 '+esc(x.to)+' <small>'+(!x.site||x.site==='all'?'全体':siteName(x.site))+(x.label?' / '+esc(x.label):'')+'</small></span>'+(ADMIN?'<button class="btn del" data-act="delspan" data-id="'+k+'">削除</button>':'')+'</div>';}).join(''):'<div class="empty">まだ登録がありません。</div>';
+  if(ADMIN)h+='<div class="row" style="margin-top:10px"><select id="spk"><option value="off">休み期間</option><option value="opt">任意参加期間</option></select><select id="sps"><option value="all">全体</option><option value="hm">浜松</option><option value="sz">静岡</option></select></div><div class="row" style="margin-top:8px"><input type="date" id="spf"><span>〜</span><input type="date" id="spt"><input type="text" id="spl" placeholder="名前(例: 期末試験)" maxlength="20"><button class="btn pri" data-act="addspan">追加</button></div>';
+  return h+'<div class="note">休み期間は、通常練習が自動で出なくなり、集計にも入りません(入力済みの記録は残ります)。任意参加期間は、通常練習の出欠を、出席率・欠席率・連続欠席とは別に数えます(集計の「記録数」の横に「任意 出席/記録」と出ます)。合同練・先生練・臨時は対象外です。登録と削除は管理者だけができます。</div></div>';
+}
+document.addEventListener('click',function(ev){
+  var t=ev.target.closest('button');if(!t)return;var a=t.dataset.act;
+  if(a==='addspan'){if(needAdmin())return;var f=document.getElementById('spf').value,u=document.getElementById('spt').value;
+    if(!f||!u||f>u){msg('開始日と終了日を正しく入れてください。');return;}
+    put('spans',uid(),{kind:document.getElementById('spk').value,site:document.getElementById('sps').value,from:f,to:u,label:document.getElementById('spl').value.trim(),t:Date.now()});
+    ['spf','spt','spl'].forEach(function(i){document.getElementById(i).value='';});}
+  else if(a==='delspan'){if(needAdmin())return;var x=D.spans&&D.spans[t.dataset.id];if(x&&confirm('この期間を削除しますか?'))del('spans',t.dataset.id);}
+});
+function msite(o){return o.site||'hm';}
+function mpart(o){return o.part||'';}
+function siteName(k){return k==='sz'?'静岡':'浜松';}
+function partName(k){for(var i=0;i<PARTS.length;i++)if(PARTS[i][0]===k)return PARTS[i][1];return '';}
+function siteOpts(v){return SITES.map(function(x){return '<option value="'+x[0]+'"'+(v===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('');}
+function partOpts(v){return '<option value="">パートなし</option>'+PARTS.map(function(x){return '<option value="'+x[0]+'"'+(v===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('');}
+function pt(d,s){var x=D.dates[d],v=x&&x[s];if(v)return v;return SCHED[s].indexOf(pd(d).getDay())>=0&&!inSpan(d,s,'off')?'n':'';}
+function active(v){return v==='n'||v==='j'||v==='t'||v==='e';}
+function inScope(id){var m=D.members[id];return !!m&&active(pt(cur,msite(m)));}
+function missing(d,s){
+  if(!active(pt(d,s))||d>=today()||(pt(d,s)==='n'&&inSpan(d,s,'opt')))return false;
+  var ids=Object.keys(D.members).filter(function(id){return msite(D.members[id])===s&&!inLeave(d,id);});
+  return ids.length>0&&!ids.some(function(id){var x=D.rec[d+'_'+id];return x&&x.s;});
+}
+function calCard(){
+  if(!calM)calM=(cur||today()).slice(0,7);
+  var p=calM.split('-'),y=+p[0],mo=+p[1],nd=new Date(y,mo,0).getDate(),lead=new Date(y,mo-1,1).getDay();
+  var h='<div class="card"><div class="row" style="justify-content:space-between"><button class="btn" data-act="cprev">◀</button><b>'+y+'年'+mo+'月</b><button class="btn" data-act="cnext">▶</button></div><div class="cal">';
+  '日月火水木金土'.split('').forEach(function(w){h+='<div class="cw">'+w+'</div>';});
+  for(var i=0;i<lead;i++)h+='<div></div>';
+  for(var k=1;k<=nd;k++){
+    var d=y+'-'+p2(mo)+'-'+p2(k),chips='';
+    SITES.forEach(function(s){var v=pt(d,s[0]);if(v)chips+='<i class="c-'+v+'">'+s[1].charAt(0)+'</i>';if(missing(d,s[0]))chips+='<i class="c-m">!</i>';});
+    h+='<button class="cd'+(d===cur?' sel':'')+(d===today()?' td':'')+(inSpan(d,'hm','off')||inSpan(d,'sz','off')?' off':'')+(inSpan(d,'hm','opt')||inSpan(d,'sz','opt')?' opt':'')+'" data-day="'+d+'"><span>'+k+(locked(d)?'🔒':'')+'</span><span class="cp">'+chips+'</span></button>';
+  }
+  return h+'</div><div class="legend"><span><i style="background:#3b6fe0"></i>通常</span><span><i style="background:#1f9d63"></i>合同練</span><span><i style="background:#8a5cd6"></i>先生練</span><span><i style="background:#e08a1e"></i>臨時</span><span><i style="background:#8b8f98"></i>中止</span><span><i style="background:var(--ng)"></i>! 未入力</span><span>灰色の日=休み期間</span><span>点線=任意参加期間</span></div><div class="note">浜=浜松、静=静岡。日をタップすると、その日の出欠を入力できます。</div></div>';
+}
+function dayCard(){
+  var lk=locked(cur),dis=lk?' disabled':'';
+  var h='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">'+fmt(cur)+(lk?' 🔒':'')+' の練習</h2><span class="row"><button class="btn" data-act="lockd">'+(lk?'ロック解除':'確定する')+'</button><button class="btn del" data-act="deld"'+dis+'>この日を削除</button></span></div>';
+  SITES.forEach(function(s){var v=pt(cur,s[0]);
+    h+='<div class="row" style="margin-top:8px"><span style="width:3em;font-weight:600">'+s[1]+'</span><select data-ch="pt" data-site="'+s[0]+'"'+dis+'>'+[['','なし'],['n','通常'],['j','合同練'],['t','先生練'],['e','臨時'],['c','中止']].map(function(o){return '<option value="'+o[0]+'"'+(v===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></div>';});
+  return h+spanInfo(cur)+'<div class="note">浜松は月・水・木、静岡は火・木・土が通常練習です。それ以外の日に練習があるときは、種類(合同練・先生練・臨時)を選んでください。通常練習の日を休みにするときは「中止」を選びます。</div></div>';
+}
+function nodeList(){var L=[['all','全体',0]];SITES.forEach(function(s){L.push([s[0],s[1],1]);PARTS.forEach(function(q){L.push([s[0]+'-'+q[0],s[1]+q[1],2]);});});return L;}
+function nodeName(k){var L=nodeList();for(var i=0;i<L.length;i++)if(L[i][0]===k)return L[i][1];return '全体';}
+function nodeIds(k){return Object.keys(D.members).filter(function(id){if(k==='all')return true;var m=D.members[id],q=k.split('-');return msite(m)===q[0]&&(q.length<2||mpart(m)===q[1]);});}
+function groupCard(ds){
+  var L=nodeList(),rows='';
+  L.forEach(function(n){var ids=nodeIds(n[0]);rows+=rt('<span style="padding-left:'+(n[2]*14)+'px">'+esc(n[1])+'</span>',stats(ids,ds),'<td>'+ids.length+'人</td>');});
+  return '<div class="card"><h2>グループ別の出席率</h2>'+tbl('<th>グループ</th><th>人数</th>'+HD,rows)+'<div class="note">全体の中に浜松と静岡、それぞれの中に4パートがあります。休団の日は含みません。</div></div>'
+    +'<div class="card"><div class="row"><b>詳しく見る対象</b><select data-ch="node">'+L.map(function(n){return '<option value="'+n[0]+'"'+(n[0]===NODE?' selected':'')+'>'+'　'.repeat(n[2])+esc(n[1])+'</option>';}).join('')+'</select></div></div>';
+}
+document.addEventListener('click',function(ev){
+  var t=ev.target.closest('button');if(!t)return;
+  if(t.dataset.day){cur=t.dataset.day;calM=cur.slice(0,7);render();}
+  else if(t.dataset.act==='cprev'||t.dataset.act==='cnext'){var p=(calM||today().slice(0,7)).split('-'),dt=new Date(+p[0],+p[1]-1+(t.dataset.act==='cnext'?1:-1),1);calM=dt.getFullYear()+'-'+p2(dt.getMonth()+1);render();}
+});
+document.addEventListener('change',function(ev){
+  var t=ev.target,c=t.dataset.ch;
+  if(c==='node'){NODE=t.value;render();}
+  else if(c==='pt'){
+    if(locked(cur))return;
+    var st=t.dataset.site,v=t.value,rule=SCHED[st].indexOf(pd(cur).getDay())>=0&&!inSpan(cur,st,'off'),o=Object.assign({d:cur},D.dates[cur]);
+    if(v===''&&rule)v='c';
+    if(v===''||(v==='n'&&rule))delete o[st];else o[st]=v;
+    put('dates',cur,o);
+  }
+});
 /* ---- start (Firebase sync) ---- */
 var CFG=null,GID=null;
 function b64e(o){return btoa(unescape(encodeURIComponent(JSON.stringify(o))));}
