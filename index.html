@@ -36,6 +36,8 @@ textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:
 .btn{padding:9px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);font-size:14px;cursor:pointer}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .btn.del{color:var(--ng)}
+.lk{background:none;border:0;color:var(--acc);padding:0;font-size:14px;cursor:pointer;text-align:left}.lk.cur{font-weight:700;text-decoration:underline}
+.mini{display:inline-block;width:46px;height:6px;background:var(--line);border-radius:9px;margin-left:6px;vertical-align:middle;overflow:hidden}.mini i{display:block;height:100%;background:var(--ok)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
 .cw{text-align:center;font-size:12px;color:var(--mut)}
 .cd{min-height:52px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);padding:4px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px}
@@ -148,10 +150,11 @@ function switchTab(id){
 function tabCard(){return '<div class="card"><h2>このタブ</h2><div class="row"><input type="text" id="tnm" value="'+esc(tname(sh))+'" maxlength="20"><button class="btn pri" data-act="rntab">名前を変更</button>'+(sh==='main'?'':'<button class="btn del" data-act="deltab">このタブを削除</button>')+'</div><div class="note">タブごとに、メンバー・日にち・出欠・理由が別々に保存されます。上のタブ列の「＋」で新しいタブを作れます。'+(sh==='main'?'最初のタブ(メイン)は削除できません。':'')+'</div></div>';}
 
 /* ---- stats ---- */
-function stats(ids,dates){
+function stats(ids,dates,tf){
   var r={p:0,a:0,l:0,e:0,t:0,x:0,ot:0,op:0};
   ids.forEach(function(m){dates.forEach(function(d){
     var x=eff(d,m);if(!x||!x.s)return;
+    if(tf&&pt(d,unitOf(D.members[m]))!==tf)return;
     if(x.s==='x'){r.x++;return;}
     if(isOpt(d,m)){r.ot++;if(x.s==='p')r.op++;return;}
     r.t++;if(x.s==='p'){r.p++;if(x.l)r.l++;if(x.e)r.e++;}else r.a++;
@@ -767,6 +770,81 @@ async function restoreRoster(){
   }catch(e){RSTMSG='取り込めませんでした: '+((e&&e.code)||(e&&e.message)||'不明なエラー');}
   render();
 }
+var PERSON=null,SORTM='name',PTN={n:'通常',j:'合同練',t:'先生練',e:'臨時',k:'定期演奏会',c:'中止'};
+function ymd(x){return x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate());}
+function setRange(k){var d=new Date(),t=ymd(d);
+  if(k==='all')R={from:'',to:''};
+  else if(k==='thism')R={from:t.slice(0,8)+'01',to:''};
+  else if(k==='lastm')R={from:ymd(new Date(d.getFullYear(),d.getMonth()-1,1)),to:ymd(new Date(d.getFullYear(),d.getMonth(),0))};
+  else if(k==='30d')R={from:ymd(new Date(d.getTime()-29*864e5)),to:''};}
+function grow(label,lv,ids,ds,k){var s=stats(ids,ds);
+  return '<tr><td><span style="padding-left:'+(lv*14)+'px"><button class="lk'+(k===NODE?' cur':'')+'" data-act="pick" data-k="'+k+'">'+esc(label)+'</button></span></td><td>'+ids.length+'人</td><td style="color:var(--ok)">'+show(s.p,s.t)+'<span class="mini"><i style="width:'+pct(s.p,s.t)+'%"></i></span></td><td style="color:var(--ng)">'+show(s.a,s.t)+'</td><td style="color:var(--late)">'+show(s.l,s.t)+'</td><td style="color:var(--early)">'+show(s.e,s.t)+'</td><td>'+s.t+'</td></tr>';}
+function followList(ids,ds){
+  var last=ds[ds.length-1],L=[];
+  ids.forEach(function(m){var s=stats([m],ds),k=last?streak(m,last):0;if(k>=2||(s.t>=3&&pct(s.p,s.t)<70))L.push({m:m,k:k,s:s});});
+  if(!L.length)return '';
+  L.sort(function(a,b){return b.k-a.k||pct(a.s.p,a.s.t)-pct(b.s.p,b.s.t);});
+  return '<div class="card"><h2>要フォロー <small>連続欠席2回以上、または出席率70%未満(記録3回以上)</small></h2>'+L.map(function(o){var m=D.members[o.m];return '<div class="mem"><span class="nm">'+lamp(o.k)+'<button class="lk" data-act="person" data-id="'+o.m+'">'+esc(m.name)+'</button> <small>'+esc(unitName(unitOf(m)))+'</small></span><span>'+show(o.s.p,o.s.t)+' <small>('+o.s.p+'/'+o.s.t+')</small></span></div>';}).join('')+'</div>';
+}
+function personCard(m,ds){
+  var o=D.members[m];if(!o)return '';
+  var rows=Object.keys(D.rec).map(function(k){return D.rec[k];}).filter(function(x){return x&&x.m===m&&x.s&&ds.indexOf(x.d)>=0;}).sort(function(a,b){return a.d<b.d?1:-1;}).slice(0,60).map(function(x){return '<tr><td>'+x.d.slice(2)+' '+fmt(x.d).replace(/^\d+\/\d+/,'')+'</td><td>'+(PTN[pt(x.d,unitOf(o))]||'')+'</td><td>'+esc(stLabel(x))+'</td><td style="white-space:normal;text-align:left">'+esc(rsLabel(x))+'</td></tr>';}).join('');
+  return '<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">'+esc(o.name)+' の記録</h2><button class="btn" data-act="person" data-id="">閉じる</button></div>'+tbl('<th>日にち</th><th>練習</th><th>出欠</th><th>理由</th>',rows||'<tr><td colspan="4">記録がありません</td></tr>')+'<div class="note">新しい順に最大60件です。</div></div>';
+}
+function viewSt(){
+  var ids=nodeIds(NODE),ds=dl(),all=stats(ids,ds),h='';
+  h+='<div class="card"><h2>集計の条件</h2><div class="row"><b>期間</b><input type="date" data-ch="f1" value="'+R.from+'"><span>〜</span><input type="date" data-ch="f2" value="'+R.to+'"></div>'
+    +'<div class="row" style="margin-top:6px">'+[['all','全期間'],['thism','今月'],['lastm','先月'],['30d','直近30日']].map(function(q){return '<button class="btn" data-act="rg" data-k="'+q[0]+'">'+q[1]+'</button>';}).join('')+'</div>'
+    +'<div class="row" style="margin-top:8px"><b>対象</b><select data-ch="node">'+nodeList().map(function(n){return '<option value="'+n[0]+'"'+(n[0]===NODE?' selected':'')+'>'+'　'.repeat(n[2])+esc(n[1])+'</option>';}).join('')+'</select></div></div>';
+  var rows='';nodeList().forEach(function(n){rows+=grow(n[1],n[2],nodeIds(n[0]),ds,n[0]);});
+  h+='<div class="card"><h2>グループ別の出席率</h2>'+tbl('<th>グループ</th><th>人数</th>'+HD,rows)+'<div class="note">グループ名を押すと、その対象の詳しい集計に切り替わります。最後の4行は、両拠点を合わせたパート別です。休団の日は含みません。</div></div>';
+  if(!all.t)return h+'<div class="card empty">この期間に、この対象の出欠は入力されていません。</div>';
+  h+=followList(ids,ds);
+  h+='<div class="card"><h2>'+esc(nodeName(NODE))+'('+ids.length+'人)</h2><div class="grid">'+statCard('出席率',all.p,all.t,'var(--ok)')+statCard('欠席率',all.a,all.t,'var(--ng)')+statCard('遅刻率',all.l,all.t,'var(--late)')+statCard('早退率',all.e,all.t,'var(--early)')+'</div><div class="note">各率 = 該当回数 ÷ 入力済みの回数(出席+欠席)。遅刻・早退は出席の内数です。休団は出席・欠席のどちらにも数えません。</div></div>';
+  var gs={};ds.forEach(function(d){var k=gkey(d);(gs[k]=gs[k]||[]).push(d);});
+  var gk=Object.keys(gs).sort(),trows=gk.map(function(k){var q=stats(ids,gs[k]);q.label=glabel(k);return q;}).filter(function(q){return q.t;});
+  h+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">推移</h2><select data-ch="gran"><option value="day"'+(gran==='day'?' selected':'')+'>日ごと</option><option value="week"'+(gran==='week'?' selected':'')+'>週ごと</option><option value="month"'+(gran==='month'?' selected':'')+'>月ごと</option></select></div>'
+    +'<div class="legend"><span><i style="background:var(--ok)"></i>出席率</span><span><i style="background:var(--ng)"></i>欠席率</span><span><i style="background:var(--late)"></i>遅刻率</span><span><i style="background:var(--early)"></i>早退率</span></div>'
+    +chart(trows)+tbl('<th>期間</th>'+HD,trows.slice().reverse().map(function(q){return rt(esc(q.label),q);}).join(''))+'</div>';
+  var trs='';[['n','通常'],['j','合同練'],['t','先生練'],['e','臨時'],['k','定期演奏会']].forEach(function(q){var z=stats(ids,ds,q[0]);if(z.t||z.ot)trs+=rt(q[1],z);});
+  if(trs)h+='<div class="card"><h2>練習の種類ごと</h2>'+tbl('<th>種類</th>'+HD,trs)+'</div>';
+  var gr=byT('grades'),grows='',gser=[];
+  gr.concat(['']).forEach(function(g){
+    var mm=ids.filter(function(m){return (D.members[m].grade&&D.grades[D.members[m].grade]?D.members[m].grade:'')===g;});
+    if(!mm.length||(g===''&&!gr.length))return;
+    gser.push({name:g?D.grades[g].name:'未設定',color:PAL[gser.length%PAL.length],vals:gk.map(function(k){var z=stats(mm,gs[k]);return z.t?pct(z.p,z.t):null;})});
+    grows+=rt(g?esc(D.grades[g].name):'未設定',stats(mm,ds),'<td>'+mm.length+'人</td>');});
+  if(grows)h+='<div class="card"><h2>学年ごと</h2>'+tbl('<th>学年</th><th>人数</th>'+HD,grows)+'</div>';
+  if(gser.length)h+='<div class="card"><h2>学年別 出席率の推移</h2><div class="legend">'+gser.map(function(q){return '<span><i style="background:'+q.color+'"></i>'+esc(q.name)+'</span>';}).join('')+'</div>'+chart2(gk.map(glabel),gser)+'</div>';
+  var ml2=ml().filter(function(m){return ids.indexOf(m)>=0;}).map(function(m){return {m:m,s:stats([m],ds)};});
+  if(SORTM==='low')ml2.sort(function(a,b){return (a.s.t?pct(a.s.p,a.s.t):101)-(b.s.t?pct(b.s.p,b.s.t):101);});
+  else if(SORTM==='abs')ml2.sort(function(a,b){return b.s.a-a.s.a;});
+  var last=ds[ds.length-1];
+  h+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">名前ごと</h2><select data-ch="msort">'+[['name','並び: 拠点・パート順'],['low','出席率が低い順'],['abs','欠席が多い順']].map(function(o){return '<option value="'+o[0]+'"'+(SORTM===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></div>'
+    +tbl('<th>名前</th><th>班</th>'+HD,ml2.map(function(o){var mm=D.members[o.m];return rt(lamp(last?streak(o.m,last):0)+'<button class="lk" data-act="person" data-id="'+o.m+'">'+esc(mm.name)+'</button>',o.s,'<td>'+esc(unitName(unitOf(mm)))+'</td>');}).join(''))+'<div class="note">名前を押すと、その人の記録が出ます。「記録数」の横の(任意 出席/記録)は、任意参加期間の通常練習です。</div></div>';
+  if(PERSON&&ids.indexOf(PERSON)>=0)h+=personCard(PERSON,ds);
+  var wrows='';[1,2,3,4,5,6,0].forEach(function(w){var q=stats(ids,ds.filter(function(d){return pd(d).getDay()===w;}));if(q.t||q.x)wrows+=rt('日月火水木金土'[w]+'曜日',q);});
+  if(wrows)h+='<div class="card"><h2>曜日ごと</h2>'+tbl('<th>曜日</th>'+HD,wrows)+'</div>';
+  var rc={},any=0;
+  Object.keys(D.rec).forEach(function(k){var x=D.rec[k];if(!x||!D.members[x.m]||ids.indexOf(x.m)<0||ds.indexOf(x.d)<0)return;if(!(x.s==='a'||x.l||x.e))return;
+    var r=x.r==='other'||(x.r&&D.reasons[x.r])?x.r:'',o=rc[r]=rc[r]||{a:0,l:0,e:0};if(x.s==='a')o.a++;if(x.l)o.l++;if(x.e)o.e++;any=1;});
+  if(any){
+    var rr='';byT('reasons').concat(['other','']).forEach(function(r){var o=rc[r];if(!o)return;rr+='<tr><td>'+(r==='other'?'その他':r?esc(D.reasons[r].name):'理由未入力')+'</td><td>'+o.a+'</td><td>'+o.l+'</td><td>'+o.e+'</td></tr>';});
+    h+='<div class="card"><h2>理由ごと(回数)</h2>'+tbl('<th>理由</th><th>欠席</th><th>遅刻</th><th>早退</th>',rr)+'</div>';
+    var nr='';Object.keys(D.rec).filter(function(k){var x=D.rec[k];return x&&x.n&&D.members[x.m]&&ids.indexOf(x.m)>=0&&ds.indexOf(x.d)>=0;}).sort(function(a,b){return D.rec[a].d>D.rec[b].d?-1:1;}).forEach(function(k){
+      var x=D.rec[k],st=[];if(x.s==='a')st.push('欠席');if(x.l)st.push('遅刻');if(x.e)st.push('早退');
+      nr+='<tr><td>'+fmt(x.d)+'</td><td>'+esc(D.members[x.m].name)+'</td><td>'+st.join('・')+'</td><td style="white-space:normal;text-align:left">'+esc(x.n)+'</td></tr>';});
+    if(nr)h+='<div class="card"><h2>その他の記述</h2>'+tbl('<th>日にち</th><th>名前</th><th>区分</th><th>内容</th>',nr)+'</div>';
+  }
+  return h;
+}
+document.addEventListener('click',function(ev){
+  var t=ev.target.closest('button');if(!t)return;var a=t.dataset.act;
+  if(a==='pick'){NODE=t.dataset.k;PERSON=null;render();}
+  else if(a==='person'){PERSON=t.dataset.id||null;render();}
+  else if(a==='rg'){setRange(t.dataset.k);render();}
+});
+document.addEventListener('change',function(ev){if(ev.target.dataset.ch==='msort'){SORTM=ev.target.value;render();}});
 /* ---- start (Firebase sync) ---- */
 var CFG=null,GID=null;
 function b64e(o){return btoa(unescape(encodeURIComponent(JSON.stringify(o))));}
