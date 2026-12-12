@@ -784,7 +784,7 @@ function followList(ids,ds){
   ids.forEach(function(m){var s=stats([m],ds),k=last?streak(m,last):0;if(k>=5||(s.t>=3&&pct(s.p,s.t)<50))L.push({m:m,k:k,s:s});});
   if(!L.length)return '';
   L.sort(function(a,b){return b.k-a.k||pct(a.s.p,a.s.t)-pct(b.s.p,b.s.t);});
-  return '<div class="card"><h2>要フォロー <small>ランプが黒(連続欠席5回以上)、または出席率50%未満(記録3回以上)</small></h2>'+L.map(function(o){var m=D.members[o.m];return '<div class="mem"><span class="nm">'+lamp(o.k)+'<button class="lk" data-act="person" data-id="'+o.m+'">'+esc(m.name)+'</button> <small>'+esc(unitName(unitOf(m)))+'</small></span><span>'+show(o.s.p,o.s.t)+' <small>('+o.s.p+'/'+o.s.t+')</small></span></div>';}).join('')+'</div>';
+  return '<div class="card"><h2>要フォロー <small>ランプが黒(連続欠席5回以上)、または出席率50%未満(記録3回以上)</small></h2>'+L.map(function(o){var m=D.members[o.m];return '<div class="mem"><span class="nm">'+lamp(o.k)+'<button class="lk" data-act="person" data-id="'+o.m+'">'+esc(m.name)+'</button> <small>'+esc(mpart(m)?partName(mpart(m)):'パート未設定')+'</small></span><span>'+show(o.s.p,o.s.t)+' <small>('+o.s.p+'/'+o.s.t+')</small></span></div>';}).join('')+'</div>';
 }
 function personCard(m,ds){
   var o=D.members[m];if(!o)return '';
@@ -810,8 +810,7 @@ function viewSt(){
   h+='<div class="card"><h2>集計の条件</h2><div class="row"><b>期間</b><input type="date" data-ch="f1" value="'+R.from+'"><span>〜</span><input type="date" data-ch="f2" value="'+R.to+'"></div>'
     +'<div class="row" style="margin-top:6px">'+[['all','全期間'],['thism','今月'],['lastm','先月'],['30d','直近30日']].map(function(q){return '<button class="btn" data-act="rg" data-k="'+q[0]+'">'+q[1]+'</button>';}).join('')+'</div>'
     +'<div class="row" style="margin-top:8px"><b>拠点</b>'+siteSel()+'<b>内訳</b>'+brkSel()+'</div></div>';
-  var rows='';nodeList().forEach(function(n){rows+=grow(n[1],n[2],nodeIds(n[0]),ds,n[0]);});
-  var group='<div class="card"><h2>グループ別の出席率</h2>'+tbl('<th>グループ</th><th>人数</th>'+HD,rows)+'<div class="note">グループ名を押すと、その範囲の集計に切り替わります。最後の4行は、両拠点を合わせたパート別です。休団の日は含みません。</div></div>';
+  var group='';
   if(!all.t)return h+'<div class="card empty">この期間に、この範囲の出欠は入力されていません。</div>'+group;
   h+='<div class="card"><h2>'+esc(nodeName(NODE))+'('+ids.length+'人)</h2><div class="grid">'+statCard('出席率',all.p,all.t,'var(--ok)')+statCard('欠席率',all.a,all.t,'var(--ng)')+statCard('遅刻率',all.l,all.t,'var(--late)')+statCard('早退率',all.e,all.t,'var(--early)')+'</div><div class="note">各率 = 該当回数 ÷ 入力済みの回数(出席+欠席)。遅刻・早退は出席の内数です。休団は出席・欠席のどちらにも数えません。</div></div>';
   var gs={};ds.forEach(function(d){var k=gkey(d);(gs[k]=gs[k]||[]).push(d);});
