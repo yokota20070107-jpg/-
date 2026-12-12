@@ -809,16 +809,16 @@ function viewSt(){
   var ids=nodeIds(NODE),ds=dl(),all=stats(ids,ds),h='';
   h+='<div class="card"><h2>集計の条件</h2><div class="row"><b>期間</b><input type="date" data-ch="f1" value="'+R.from+'"><span>〜</span><input type="date" data-ch="f2" value="'+R.to+'"></div>'
     +'<div class="row" style="margin-top:6px">'+[['all','全期間'],['thism','今月'],['lastm','先月'],['30d','直近30日']].map(function(q){return '<button class="btn" data-act="rg" data-k="'+q[0]+'">'+q[1]+'</button>';}).join('')+'</div>'
-    +'<div class="row" style="margin-top:8px"><b>範囲</b>'+scopeSelect()+'</div></div>';
+    +'<div class="row" style="margin-top:8px"><b>拠点</b>'+siteSel()+'<b>内訳</b>'+brkSel()+'</div></div>';
   var rows='';nodeList().forEach(function(n){rows+=grow(n[1],n[2],nodeIds(n[0]),ds,n[0]);});
   var group='<div class="card"><h2>グループ別の出席率</h2>'+tbl('<th>グループ</th><th>人数</th>'+HD,rows)+'<div class="note">グループ名を押すと、その範囲の集計に切り替わります。最後の4行は、両拠点を合わせたパート別です。休団の日は含みません。</div></div>';
   if(!all.t)return h+'<div class="card empty">この期間に、この範囲の出欠は入力されていません。</div>'+group;
   h+='<div class="card"><h2>'+esc(nodeName(NODE))+'('+ids.length+'人)</h2><div class="grid">'+statCard('出席率',all.p,all.t,'var(--ok)')+statCard('欠席率',all.a,all.t,'var(--ng)')+statCard('遅刻率',all.l,all.t,'var(--late)')+statCard('早退率',all.e,all.t,'var(--early)')+'</div><div class="note">各率 = 該当回数 ÷ 入力済みの回数(出席+欠席)。遅刻・早退は出席の内数です。休団は出席・欠席のどちらにも数えません。</div></div>';
   var gs={};ds.forEach(function(d){var k=gkey(d);(gs[k]=gs[k]||[]).push(d);});
   var gk=Object.keys(gs).sort(),trows=gk.map(function(k){var q=stats(ids,gs[k]);q.label=glabel(k);return q;}).filter(function(q){return q.t;});
+  var bg=brkGroups(ids),bs=bg.length?brkSeries(bg,gs,gk,ids):null;if(bg.length)h+=brkCard(bg,ds);
   h+='<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">推移</h2><select data-ch="gran"><option value="day"'+(gran==='day'?' selected':'')+'>日ごと</option><option value="week"'+(gran==='week'?' selected':'')+'>週ごと</option><option value="month"'+(gran==='month'?' selected':'')+'>月ごと</option></select></div>'
-    +'<div class="legend"><span><i style="background:var(--ok)"></i>出席率</span><span><i style="background:var(--ng)"></i>欠席率</span><span><i style="background:var(--late)"></i>遅刻率</span><span><i style="background:var(--early)"></i>早退率</span></div>'
-    +chart(trows)+'</div>';
+    +(bs?'<div class="legend">'+bs.map(function(q){return '<span><i style="background:'+q.color+'"></i>'+esc(q.name)+'</span>';}).join('')+'</div>'+chart2(gk.map(glabel),bs)+'<div class="note">出席率の推移です。</div>':'<div class="legend"><span><i style="background:var(--ok)"></i>出席率</span><span><i style="background:var(--ng)"></i>欠席率</span><span><i style="background:var(--late)"></i>遅刻率</span><span><i style="background:var(--early)"></i>早退率</span></div>'+chart(trows))+'</div>';
   h+=group+followList(ids,ds);
   var ids2=nodeIds(NODE2),last=ds[ds.length-1],L=ml().filter(function(m){return ids2.indexOf(m)>=0;}).map(function(m,i){var mm=D.members[m];return {m:m,i:i,s:stats([m],ds),nm:mm.kana||mm.name,u:unitName(unitOf(mm))};});
   if(SORTK!=='o'){
@@ -843,6 +843,22 @@ function viewSt(){
   }
   return h;
 }
+var BRK='none';
+function siteSel(){return '<select data-ch="node">'+[['all','全体'],['hm','浜松'],['sz','静岡']].map(function(o){return '<option value="'+o[0]+'"'+(NODE===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>';}
+function brkSel(){return '<select data-ch="brk">'+[['none','選択なし'],['part','パート'],['grade','学年']].map(function(o){return '<option value="'+o[0]+'"'+(BRK===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>';}
+function brkGroups(ids){
+  var out=[];
+  if(BRK==='part'){PARTS.forEach(function(p){var mm=ids.filter(function(m){return mpart(D.members[m])===p[0];});if(mm.length)out.push([p[1],mm]);});var u=ids.filter(function(m){return !mpart(D.members[m]);});if(u.length)out.push(['パート未設定',u]);}
+  else if(BRK==='grade'){byT('grades').forEach(function(g){var mm=ids.filter(function(m){return D.members[m].grade===g;});if(mm.length)out.push([D.grades[g].name,mm]);});var u2=ids.filter(function(m){return !(D.members[m].grade&&D.grades[D.members[m].grade]);});if(u2.length)out.push(['学年未設定',u2]);}
+  return out;
+}
+function brkCard(bg,ds){var nm=BRK==='part'?'パート':'学年';return '<div class="card"><h2>'+nm+'別の内訳</h2>'+tbl('<th>'+nm+'</th><th>人数</th>'+HD,bg.map(function(g){return rt(esc(g[0]),stats(g[1],ds),'<td>'+g[1].length+'人</td>');}).join(''))+'</div>';}
+function brkSeries(bg,gs,gk,ids){
+  var S=bg.map(function(g,i){return {name:g[0],color:PAL[i%PAL.length],vals:gk.map(function(k){var z=stats(g[1],gs[k]);return z.t?pct(z.p,z.t):null;})};});
+  S.push({name:'合計',color:'var(--fg)',vals:gk.map(function(k){var z=stats(ids,gs[k]);return z.t?pct(z.p,z.t):null;})});
+  return S;
+}
+document.addEventListener('change',function(ev){if(ev.target.dataset.ch==='brk'){BRK=ev.target.value;render();}});
 var NODE2='all';
 document.addEventListener('change',function(ev){if(ev.target.dataset.ch==='node2'){NODE2=ev.target.value;PERSON=null;render();}});
 document.addEventListener('click',function(ev){
@@ -852,7 +868,7 @@ document.addEventListener('click',function(ev){
 });
 document.addEventListener('click',function(ev){
   var t=ev.target.closest('button');if(!t)return;var a=t.dataset.act;
-  if(a==='pick'){NODE=t.dataset.k;PERSON=null;render();}
+  if(a==='pick'){var pk=t.dataset.k;PERSON=null;if(pk==='all'||pk==='hm'||pk==='sz'){NODE=pk;BRK='none';}else if(pk.slice(0,2)==='p-'){NODE='all';BRK='part';}else{NODE=pk.split('-')[0];BRK='part';}render();}
   else if(a==='person'){PERSON=t.dataset.id||null;render();}
   else if(a==='rg'){setRange(t.dataset.k);render();}
 });
